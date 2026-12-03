@@ -580,17 +580,27 @@
     function renderAuthState(session) {
       currentSession = session;
       const email = session?.user?.email;
+      const isLoggedIn = Boolean(session?.user?.id);
       authStatus.textContent = email ? `${email} 님 로그인됨` : "로그인하지 않았습니다.";
-      googleLoginButton.hidden = Boolean(email);
-      googleLogoutButton.hidden = !email;
-      banTrackButton.disabled = !email || !currentTrack;
+      googleLoginButton.hidden = isLoggedIn;
+      googleLogoutButton.hidden = !isLoggedIn;
+      saveTrackButton.disabled = !isLoggedIn || !currentTrack;
+      diarySubmit.disabled = !isLoggedIn || !currentTrack;
+      banTrackButton.disabled = !isLoggedIn || !currentTrack;
     }
 
     function handleAuthStateChange(session) {
       const previousUserId = currentSession?.user?.id;
+      const userId = session?.user?.id || null;
       renderAuthState(session);
-      if (previousUserId !== session?.user?.id) {
-        switchPlaylistToAccount(session?.user?.id || null);
+      if (previousUserId !== userId) {
+        playlist = [];
+        diary = [];
+        renderPlaylist();
+        renderDiary();
+        setTimeout(() => {
+          if ((currentSession?.user?.id || null) === userId) void loadAccountData(userId);
+        }, 0);
       }
       communityTracks = [];
       bannedTracks = [];
@@ -618,19 +628,7 @@
         }
         handleAuthStateChange(data.session);
         supabaseClient.auth.onAuthStateChange((_event, session) => {
-          const previousUserId = currentSession?.user?.id;
-          renderAuthState(session);
-          if (previousUserId !== session?.user?.id) {
-            switchPlaylistToAccount(session?.user?.id || null);
-            communityTracks = [];
-            bannedTracks = [];
-            renderCommunityTracks();
-            renderBannedTracks();
-          }
-          setTimeout(() => {
-            void loadCommunityTracks();
-            void loadBannedTracks();
-          }, 0);
+          handleAuthStateChange(session);
         });
       } catch (error) {
         authStatus.textContent = `로그인 상태를 확인하지 못했습니다: ${error.message}`;
@@ -768,63 +766,116 @@
     const bansStatus = document.querySelector("#bans-status");
     const diaryStatus = document.querySelector("#diary-status");
     const playlistStorageKey = "musik-daily-playlist";
-    let activePlaylistStorageKey = playlistStorageKey;
     const diaryStorageKey = "musik-daily-diary";
+    const legacyMigrationKey = "musik-daily-cloud-migration-complete";
     let currentTrack = null;
+    let playlist = [];
+    let diary = [];
     let communityTracks = [];
     let bannedTracks = [];
 
-    function readEntries(key, statusElement) {
-      try {
-        const saved = localStorage.getItem(key);
-        if (!saved) return [];
-        const entries = JSON.parse(saved);
-        if (!Array.isArray(entries)) throw new Error("저장된 데이터 형식이 올바르지 않습니다.");
-        return entries;
-      } catch (error) {
-        statusElement.dataset.error = "true";
-        statusElement.textContent = `저장한 내용을 불러오지 못했습니다: ${error.message}`;
-        return [];
-      }
+    function readEntries(key) {
+      const saved = localStorage.getItem(key);
+      if (!saved) return [];
+      const entries = JSON.parse(saved);
+      if (!Array.isArray(entries)) throw new Error(`${key} 데이터 형식이 올바르지 않습니다.`);
+      return entries;
     }
 
-    let playlist = readEntries(playlistStorageKey, playlistStatus);
-    let diary = readEntries(diaryStorageKey, diaryStatus);
-
-    function persistEntries(key, entries, statusElement) {
-      try {
-        localStorage.setItem(key, JSON.stringify(entries));
-        statusElement.removeAttribute("data-error");
-        statusElement.textContent = "";
-        return true;
-      } catch (error) {
-        statusElement.dataset.error = "true";
-        statusElement.textContent = `저장하지 못했습니다: ${error.message}`;
-        return false;
-      }
+    function getLegacyMode(entry) {
+      if (tracks[entry.mode]) return entry.mode;
+      return Object.keys(tracks).find((mode) => tracks[mode].label === entry.label) || null;
     }
 
-    function switchPlaylistToAccount(userId) {
-      const nextStorageKey = userId ? `${playlistStorageKey}:${userId}` : playlistStorageKey;
-      if (nextStorageKey === activePlaylistStorageKey) return;
+    function getLegacyPlaylistRows(entries, userId) {
+      const rows = new Map();
+      entries.forEach((entry) => {
+        const videoId = entry.videoId || entry.video_id;
+        const mode = getLegacyMode(entry);
+        if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId) || !mode || !entry.title) return;
+        const savedAt = new Date(entry.savedAt || Date.now());
+        rows.set(videoId, {
+          user_id: userId,
+          video_id: videoId,
+          mode,
+          title: String(entry.title).slice(0, 160),
+          created_at: Number.isNaN(savedAt.getTime()) ? new Date().toISOString() : savedAt.toISOString()
+        });
+      });
+      return rows;
+    }
 
-      if (userId) {
-        try {
-          if (!localStorage.getItem(nextStorageKey)) {
-            const previousPlaylist = localStorage.getItem(playlistStorageKey);
-            if (previousPlaylist) {
-              const entries = readEntries(playlistStorageKey, playlistStatus);
-              persistEntries(nextStorageKey, entries, playlistStatus);
-            }
-          }
-        } catch (error) {
-          setStatus(playlistStatus, `계정별 플레이리스트를 불러오지 못했습니다: ${error.message}`, true);
+    function getLegacyDiaryRows(entries, userId) {
+      const rows = new Map();
+      entries.forEach((entry) => {
+        const videoId = entry.videoId || entry.video_id;
+        const mode = getLegacyMode(entry);
+        const listenedAt = new Date(entry.listenedAt || "");
+        if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)
+          || !mode || !entry.title || !entry.feeling || Number.isNaN(listenedAt.getTime())) return;
+        const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(entry.id || "")
+          ? entry.id
+          : crypto.randomUUID();
+        rows.set(id, {
+          id,
+          user_id: userId,
+          video_id: videoId,
+          mode,
+          title: String(entry.title).slice(0, 160),
+          listened_at: listenedAt.toISOString(),
+          feeling: String(entry.feeling).slice(0, 500)
+        });
+      });
+      return rows;
+    }
+
+    async function migrateLocalData(userId) {
+      const accountMarker = `musik-daily-cloud-migration:${userId}`;
+      const sources = [];
+      if (localStorage.getItem(accountMarker) !== "true") {
+        sources.push({
+          marker: accountMarker,
+          playlistKey: `${playlistStorageKey}:${userId}`,
+          diaryKey: null
+        });
+      }
+      if (localStorage.getItem(legacyMigrationKey) !== "true") {
+        sources.push({
+          marker: legacyMigrationKey,
+          playlistKey: playlistStorageKey,
+          diaryKey: diaryStorageKey
+        });
+      }
+
+      let skipped = 0;
+      for (const source of sources) {
+        const oldPlaylist = source.playlistKey ? readEntries(source.playlistKey) : [];
+        const oldDiary = source.diaryKey ? readEntries(source.diaryKey) : [];
+        const playlistRows = getLegacyPlaylistRows(oldPlaylist, userId);
+        const diaryRows = getLegacyDiaryRows(oldDiary, userId);
+        skipped += oldPlaylist.length - playlistRows.size + oldDiary.length - diaryRows.size;
+
+        if (playlistRows.size) {
+          const { error } = await supabaseClient
+            .from("playlist_tracks")
+            .upsert([...playlistRows.values()], {
+              onConflict: "user_id,video_id",
+              ignoreDuplicates: true
+            });
+          if (error) throw error;
         }
-      }
+        if (diaryRows.size) {
+          const { error } = await supabaseClient
+            .from("song_diary")
+            .upsert([...diaryRows.values()], { onConflict: "id", ignoreDuplicates: true });
+          if (error) throw error;
+        }
 
-      activePlaylistStorageKey = nextStorageKey;
-      playlist = readEntries(activePlaylistStorageKey, playlistStatus);
-      renderPlaylist();
+        localStorage.setItem(source.marker, "true");
+        if (source.playlistKey) localStorage.removeItem(source.playlistKey);
+        if (source.diaryKey) localStorage.removeItem(source.diaryKey);
+      }
+      return skipped;
     }
 
     function setStatus(element, message, isError = false) {
@@ -837,6 +888,106 @@
       if (currentSession?.user?.id) return true;
       setStatus(statusElement, "이 기능을 사용하려면 Google 로그인이 필요합니다.", true);
       return false;
+    }
+
+    function toPlaylistEntry(row) {
+      return {
+        id: row.id,
+        videoId: row.video_id,
+        title: row.title,
+        mode: row.mode,
+        label: getModeLabel(row.mode),
+        savedAt: row.created_at
+      };
+    }
+
+    async function loadPlaylist(userId = currentSession?.user?.id) {
+      if (!userId) {
+        playlist = [];
+        renderPlaylist();
+        setStatus(playlistStatus, "로그인하면 플레이리스트를 모든 기기에서 확인할 수 있습니다.");
+        return null;
+      }
+
+      const { data, error } = await supabaseClient
+        .from("playlist_tracks")
+        .select("id,video_id,mode,title,created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: true });
+      if (currentSession?.user?.id !== userId) return error;
+      if (error) {
+        playlist = [];
+        renderPlaylist();
+        setStatus(playlistStatus, `플레이리스트를 불러오지 못했습니다: ${error.message}`, true);
+        return error;
+      }
+
+      playlist = (data || []).map(toPlaylistEntry);
+      renderPlaylist();
+      setStatus(playlistStatus, "");
+      return null;
+    }
+
+    async function loadDiary(userId = currentSession?.user?.id) {
+      if (!userId) {
+        diary = [];
+        renderDiary();
+        setStatus(diaryStatus, "로그인하면 노래 일기를 모든 기기에서 확인할 수 있습니다.");
+        return null;
+      }
+
+      const { data, error } = await supabaseClient
+        .from("song_diary")
+        .select("id,video_id,mode,title,listened_at,feeling")
+        .eq("user_id", userId)
+        .order("listened_at", { ascending: false });
+      if (currentSession?.user?.id !== userId) return error;
+      if (error) {
+        diary = [];
+        renderDiary();
+        setStatus(diaryStatus, `노래 일기를 불러오지 못했습니다: ${error.message}`, true);
+        return error;
+      }
+
+      diary = (data || []).map((row) => ({
+        id: row.id,
+        videoId: row.video_id,
+        mode: row.mode,
+        title: row.title,
+        label: getModeLabel(row.mode),
+        listenedAt: row.listened_at,
+        feeling: row.feeling
+      }));
+      renderDiary();
+      setStatus(diaryStatus, "");
+      return null;
+    }
+
+    async function loadAccountData(userId) {
+      if (!userId) {
+        await Promise.all([loadPlaylist(null), loadDiary(null)]);
+        return;
+      }
+
+      setStatus(playlistStatus, "계정 데이터를 불러오는 중...");
+      setStatus(diaryStatus, "계정 데이터를 불러오는 중...");
+      let migrationWarning = "";
+      try {
+        const skipped = await migrateLocalData(userId);
+        if (skipped) migrationWarning = `기존 기기 데이터 중 ${skipped}개 항목은 중복 또는 형식 오류로 건너뛰었습니다.`;
+      } catch (error) {
+        migrationWarning = `기존 기기 데이터 이전에 실패했습니다: ${error.message}`;
+      }
+
+      const [playlistError, diaryError] = await Promise.all([
+        loadPlaylist(userId),
+        loadDiary(userId)
+      ]);
+      if (currentSession?.user?.id !== userId) return;
+      if (migrationWarning) {
+        if (!playlistError) setStatus(playlistStatus, migrationWarning, true);
+        if (!diaryError) setStatus(diaryStatus, migrationWarning, true);
+      }
     }
 
     function getYouTubeVideoId(value) {
@@ -900,7 +1051,9 @@
       if (!playlist.length) {
         const empty = document.createElement("li");
         empty.className = "empty-state";
-        empty.textContent = "아직 저장한 곡이 없습니다. 재생 화면에서 마음에 드는 곡을 담아보세요.";
+        empty.textContent = currentSession?.user?.id
+          ? "아직 저장한 곡이 없습니다. 재생 화면에서 마음에 드는 곡을 담아보세요."
+          : "플레이리스트를 보려면 Google 로그인이 필요합니다.";
         playlistList.append(empty);
         return;
       }
@@ -908,39 +1061,53 @@
       playlist.forEach((entry) => {
         playlistList.append(makeEntry(
           entry.title,
-          `${entry.label} · 플레이리스트에 저장됨`,
+          `${getModeLabel(entry.mode)} · 플레이리스트에 저장됨`,
           `https://www.youtube.com/watch?v=${encodeURIComponent(entry.videoId)}`,
           "삭제",
-          () => {
-            const updated = playlist.filter((item) => item.id !== entry.id);
-            if (persistEntries(activePlaylistStorageKey, updated, playlistStatus)) {
-              playlist = updated;
-              renderPlaylist();
+          async () => {
+            const userId = currentSession?.user?.id;
+            if (!requireLogin(playlistStatus)) return;
+            const { error } = await supabaseClient
+              .from("playlist_tracks")
+              .delete()
+              .eq("id", entry.id)
+              .eq("user_id", userId);
+            if (currentSession?.user?.id !== userId) return;
+            if (error) {
+              setStatus(playlistStatus, `플레이리스트에서 삭제하지 못했습니다: ${error.message}`, true);
+              return;
             }
+            await loadPlaylist(userId);
           }
         ));
       });
     }
 
-    function saveToPlaylist(track, statusElement) {
+    async function saveToPlaylist(track, statusElement) {
+      if (!requireLogin(statusElement)) return;
       if (playlist.some((entry) => entry.videoId === track.video_id || entry.videoId === track.videoId)) {
         setStatus(statusElement, "이미 플레이리스트에 담긴 곡입니다.");
         return;
       }
 
-      const entry = {
-        id: crypto.randomUUID(),
-        videoId: track.video_id || track.videoId,
-        title: track.title,
-        label: track.label || getModeLabel(track.mode),
-        savedAt: new Date().toISOString()
-      };
-      const updated = [entry, ...playlist];
-      if (persistEntries(activePlaylistStorageKey, updated, statusElement)) {
-        playlist = updated;
-        renderPlaylist();
-        setStatus(statusElement, "플레이리스트에 곡을 담았습니다.");
+      const userId = currentSession.user.id;
+      const { error } = await supabaseClient.from("playlist_tracks").insert({
+        user_id: userId,
+        video_id: track.video_id || track.videoId,
+        mode: track.mode,
+        title: track.title
+      });
+      if (currentSession?.user?.id !== userId) return;
+      if (error) {
+        if (error.code === "23505") {
+          setStatus(statusElement, "이미 플레이리스트에 담긴 곡입니다.");
+          return;
+        }
+        setStatus(statusElement, `플레이리스트에 추가하지 못했습니다: ${error.message}`, true);
+        return;
       }
+      await loadPlaylist(userId);
+      setStatus(statusElement, "플레이리스트에 곡을 담았습니다.");
     }
 
     function renderCommunityTracks() {
@@ -1106,7 +1273,9 @@
       if (!diary.length) {
         const empty = document.createElement("li");
         empty.className = "empty-state";
-        empty.textContent = "아직 노래 일기가 없습니다. 곡을 선택하고 그때의 기분을 기록해 보세요.";
+        empty.textContent = currentSession?.user?.id
+          ? "아직 노래 일기가 없습니다. 곡을 선택하고 그때의 기분을 기록해 보세요."
+          : "노래 일기를 보려면 Google 로그인이 필요합니다.";
         diaryList.append(empty);
         return;
       }
@@ -1129,12 +1298,20 @@
         removeButton.type = "button";
         removeButton.textContent = "일기 삭제";
         removeButton.setAttribute("aria-label", `${formattedDate} 일기 삭제`);
-        removeButton.addEventListener("click", () => {
-          const updated = diary.filter((item) => item.id !== entry.id);
-          if (persistEntries(diaryStorageKey, updated, diaryStatus)) {
-            diary = updated;
-            renderDiary();
+        removeButton.addEventListener("click", async () => {
+          const userId = currentSession?.user?.id;
+          if (!requireLogin(diaryStatus)) return;
+          const { error } = await supabaseClient
+            .from("song_diary")
+            .delete()
+            .eq("id", entry.id)
+            .eq("user_id", userId);
+          if (currentSession?.user?.id !== userId) return;
+          if (error) {
+            setStatus(diaryStatus, `노래 일기를 삭제하지 못했습니다: ${error.message}`, true);
+            return;
           }
+          await loadDiary(userId);
         });
         header.append(heading, removeButton);
 
@@ -1207,11 +1384,11 @@
       playerStatus.textContent = location.protocol === "file:"
         ? "file://에서는 영상 임베드가 차단됩니다. Live Server로 열거나 YouTube에서 직접 보세요."
         : "영상이 표시되지 않으면 YouTube에서 직접 보세요.";
-      saveTrackButton.disabled = false;
+      saveTrackButton.disabled = !userId;
       banTrackButton.disabled = !userId
         || bannedTracks.some((banned) => banned.video_id === track.videoId);
       diaryCurrent.textContent = `기록할 곡: ${track.title} · ${track.label}`;
-      diarySubmit.disabled = false;
+      diarySubmit.disabled = !userId;
     }
 
     buttons.forEach((button) => {
@@ -1290,27 +1467,41 @@
       void loadCommunityTracks();
     });
 
-    diaryForm.addEventListener("submit", (event) => {
+    diaryForm.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!currentTrack) return;
+      if (!currentTrack || !requireLogin(diaryStatus)) return;
       const feeling = diaryFeelingInput.value.trim();
       if (!feeling) {
         diaryFeelingInput.focus();
         return;
       }
-      const entry = {
-        ...currentTrack,
-        id: crypto.randomUUID(),
-        listenedAt: diaryDateInput.value,
-        feeling
-      };
-      const updated = [entry, ...diary];
-      if (persistEntries(diaryStorageKey, updated, diaryStatus)) {
-        diary = updated;
-        renderDiary();
+      const listenedAt = new Date(diaryDateInput.value);
+      if (Number.isNaN(listenedAt.getTime())) {
+        setStatus(diaryStatus, "들은 날짜와 시간을 확인해 주세요.", true);
+        return;
+      }
+
+      const userId = currentSession.user.id;
+      diarySubmit.disabled = true;
+      try {
+        const { error } = await supabaseClient.from("song_diary").insert({
+          user_id: userId,
+          video_id: currentTrack.videoId,
+          mode: currentTrack.mode,
+          title: currentTrack.title,
+          listened_at: listenedAt.toISOString(),
+          feeling
+        });
+        if (error) throw error;
+        if (currentSession?.user?.id !== userId) return;
+        await loadDiary(userId);
         diaryForm.reset();
         diaryDateInput.value = toLocalDateTimeValue(new Date());
-        diaryStatus.textContent = "노래 일기를 저장했습니다.";
+        setStatus(diaryStatus, "노래 일기를 저장했습니다.");
+      } catch (error) {
+        setStatus(diaryStatus, `노래 일기를 저장하지 못했습니다: ${error.message}`, true);
+      } finally {
+        diarySubmit.disabled = !currentSession?.user?.id || !currentTrack;
       }
     });
 
