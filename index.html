@@ -303,7 +303,7 @@
     .entry-copy { min-width: 0; }
     .entry-title { margin: 0; font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
     .entry-meta { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
-    .entry-actions { display: flex; flex: 0 0 auto; align-items: center; gap: 8px; }
+    .entry-actions { display: flex; flex: 0 0 auto; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
     .entry-actions a, .entry-actions button {
       padding: 7px 9px;
       border: 1px solid var(--line);
@@ -317,7 +317,42 @@
     }
 
     .entry-actions a:hover, .entry-actions button:hover { border-color: var(--ink); }
+    .entry-actions button:disabled { cursor: not-allowed; opacity: 0.45; }
     .empty-state { margin: 0; padding: 18px 0; color: var(--muted); font-size: 13px; }
+    .playlist-tools, .diary-filters {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin: 0 0 16px;
+    }
+
+    .playlist-tools button, .diary-filters input, .diary-filters button {
+      min-height: 38px;
+      padding: 7px 10px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      color: var(--ink);
+      background: #fff;
+      font: inherit;
+      font-size: 13px;
+    }
+
+    .playlist-tools button, .diary-filters button { cursor: pointer; }
+    .playlist-tools button:hover, .diary-filters button:hover { border-color: var(--ink); }
+    .diary-filters input[type="search"] { flex: 1 1 220px; }
+    .diary-filters input[type="date"] { flex: 0 1 180px; }
+    .diary-day-heading {
+      margin: 18px 0 2px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      list-style: none;
+    }
+
     .diary-entry {
       padding: 17px;
       border: 1px solid var(--line);
@@ -416,6 +451,8 @@
       .mood-button { min-height: 58px; padding: 0 13px; }
       .mood-name { font-size: 17px; }
       .player-panel { padding: 22px 0; }
+      .entry { align-items: flex-start; flex-direction: column; gap: 10px; }
+      .entry-actions { justify-content: flex-start; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -462,7 +499,7 @@
         <p class="section-label"><span>02 / 지금 재생</span><span class="sound-mark">SOUND ON</span></p>
         <p class="now-playing" id="now-playing"><small>선택된 모드</small>모드를 선택해 주세요</p>
         <div class="video-frame">
-          <iframe id="music-player" title="선택한 유튜브 음악 영상" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
+          <div id="music-player" aria-label="선택한 유튜브 음악 영상"></div>
         </div>
         <div class="player-hint">
           <span id="player-status" aria-live="polite">버튼을 누르면 음악이 시작됩니다.</span>
@@ -486,7 +523,11 @@
 
       <section class="tab-panel" id="playlist-panel" role="tabpanel" aria-labelledby="playlist-tab">
         <h2 class="panel-heading">내 플레이리스트</h2>
-        <p class="panel-description">마음에 든 곡을 저장해 두고 언제든 다시 찾아보세요.</p>
+        <p class="panel-description">곡을 바로 재생하고, 순서를 바꾸거나 전체 재생 방식을 선택하세요.</p>
+        <div class="playlist-tools" aria-label="플레이리스트 재생 방식">
+          <button id="play-playlist" type="button">순서대로 재생</button>
+          <button id="shuffle-playlist" type="button">무작위 순서로 재생</button>
+        </div>
         <ul class="entry-list" id="playlist-list"></ul>
         <p class="storage-status" id="playlist-status" role="status" aria-live="polite"></p>
       </section>
@@ -545,6 +586,11 @@
           <textarea id="diary-feeling" name="feeling" maxlength="500" placeholder="예: 마음이 차분해지고 다시 시작할 힘이 생겼다." required></textarea>
           <button class="diary-submit" id="diary-submit" type="submit" disabled>일기 저장하기</button>
         </form>
+        <div class="diary-filters" role="search" aria-label="노래 일기 검색">
+          <input id="diary-date-filter" type="date" aria-label="날짜로 노래 일기 필터">
+          <input id="diary-search" type="search" placeholder="곡 제목이나 기분으로 검색" aria-label="노래 일기 검색어">
+          <button id="clear-diary-filters" type="button">필터 지우기</button>
+        </div>
         <ul class="entry-list" id="diary-list"></ul>
         <p class="storage-status" id="diary-status" role="status" aria-live="polite"></p>
       </section>
@@ -746,6 +792,8 @@
     const banTrackButton = document.querySelector("#ban-track");
     const playerActionStatus = document.querySelector("#player-action-status");
     const playlistList = document.querySelector("#playlist-list");
+    const playPlaylistButton = document.querySelector("#play-playlist");
+    const shufflePlaylistButton = document.querySelector("#shuffle-playlist");
     const communityList = document.querySelector("#community-list");
     const myTracksList = document.querySelector("#my-tracks-list");
     const bannedList = document.querySelector("#banned-list");
@@ -758,6 +806,9 @@
     const diaryDateInput = document.querySelector("#diary-listened-at");
     const diaryFeelingInput = document.querySelector("#diary-feeling");
     const diarySubmit = document.querySelector("#diary-submit");
+    const diaryDateFilter = document.querySelector("#diary-date-filter");
+    const diarySearch = document.querySelector("#diary-search");
+    const clearDiaryFiltersButton = document.querySelector("#clear-diary-filters");
     const tabs = document.querySelectorAll(".tab");
     const panels = document.querySelectorAll(".tab-panel");
     const playlistStatus = document.querySelector("#playlist-status");
@@ -773,6 +824,45 @@
     let diary = [];
     let communityTracks = [];
     let bannedTracks = [];
+    let playlistOrderSaving = false;
+    let youtubePlayer = null;
+    let youtubePlayerReady = false;
+    let pendingVideoId = null;
+    let playlistQueue = [];
+    let playlistQueueIndex = -1;
+    let playlistPlaybackMode = "manual";
+
+    window.onYouTubeIframeAPIReady = () => {
+      try {
+        youtubePlayer = new window.YT.Player(player, {
+          events: {
+            onReady: () => {
+              youtubePlayerReady = true;
+              if (pendingVideoId) {
+                youtubePlayer.loadVideoById(pendingVideoId);
+                pendingVideoId = null;
+              }
+            },
+            onStateChange: (event) => {
+              if (event.data === window.YT.PlayerState.ENDED) advancePlaylistPlayback();
+            },
+            onError: (event) => {
+              setStatus(playerStatus, `YouTube 재생 오류가 발생했습니다. (${event.data})`, true);
+            }
+          }
+        });
+      } catch (error) {
+        setStatus(playerStatus, `YouTube 플레이어를 시작하지 못했습니다: ${error.message}`, true);
+      }
+    };
+
+    const youtubeApiScript = document.createElement("script");
+    youtubeApiScript.src = "https://www.youtube.com/iframe_api";
+    youtubeApiScript.async = true;
+    youtubeApiScript.addEventListener("error", () => {
+      setStatus(playerStatus, "YouTube 플레이어를 불러오지 못했습니다. 네트워크 연결을 확인해 주세요.", true);
+    });
+    document.head.append(youtubeApiScript);
 
     function readEntries(key) {
       const saved = localStorage.getItem(key);
@@ -789,7 +879,7 @@
 
     function getLegacyPlaylistRows(entries, userId) {
       const rows = new Map();
-      entries.forEach((entry) => {
+      entries.forEach((entry, index) => {
         const videoId = entry.videoId || entry.video_id;
         const mode = getLegacyMode(entry);
         if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId) || !mode || !entry.title) return;
@@ -799,7 +889,8 @@
           video_id: videoId,
           mode,
           title: String(entry.title).slice(0, 160),
-          created_at: Number.isNaN(savedAt.getTime()) ? new Date().toISOString() : savedAt.toISOString()
+          created_at: Number.isNaN(savedAt.getTime()) ? new Date().toISOString() : savedAt.toISOString(),
+          sort_order: index
         });
       });
       return rows;
@@ -896,6 +987,7 @@
         videoId: row.video_id,
         title: row.title,
         mode: row.mode,
+        sortOrder: row.sort_order,
         label: getModeLabel(row.mode),
         savedAt: row.created_at
       };
@@ -911,8 +1003,9 @@
 
       const { data, error } = await supabaseClient
         .from("playlist_tracks")
-        .select("id,video_id,mode,title,created_at")
+        .select("id,video_id,mode,title,created_at,sort_order")
         .eq("user_id", userId)
+        .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true });
       if (currentSession?.user?.id !== userId) return error;
       if (error) {
@@ -936,20 +1029,27 @@
         return null;
       }
 
-      const { data, error } = await supabaseClient
-        .from("song_diary")
-        .select("id,video_id,mode,title,listened_at,feeling")
-        .eq("user_id", userId)
-        .order("listened_at", { ascending: false });
-      if (currentSession?.user?.id !== userId) return error;
-      if (error) {
-        diary = [];
-        renderDiary();
-        setStatus(diaryStatus, `노래 일기를 불러오지 못했습니다: ${error.message}`, true);
-        return error;
+      const rows = [];
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await supabaseClient
+          .from("song_diary")
+          .select("id,video_id,mode,title,listened_at,feeling")
+          .eq("user_id", userId)
+          .order("listened_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(offset, offset + 999);
+        if (currentSession?.user?.id !== userId) return error;
+        if (error) {
+          diary = [];
+          renderDiary();
+          setStatus(diaryStatus, `노래 일기를 불러오지 못했습니다: ${error.message}`, true);
+          return error;
+        }
+        rows.push(...(data || []));
+        if (!data || data.length < 1000) break;
       }
 
-      diary = (data || []).map((row) => ({
+      diary = rows.map((row) => ({
         id: row.id,
         videoId: row.video_id,
         mode: row.mode,
@@ -1048,6 +1148,9 @@
 
     function renderPlaylist() {
       playlistList.replaceChildren();
+      const canPlay = Boolean(currentSession?.user?.id && playlist.length && !playlistOrderSaving);
+      playPlaylistButton.disabled = !canPlay;
+      shufflePlaylistButton.disabled = !canPlay;
       if (!playlist.length) {
         const empty = document.createElement("li");
         empty.className = "empty-state";
@@ -1058,29 +1161,105 @@
         return;
       }
 
-      playlist.forEach((entry) => {
-        playlistList.append(makeEntry(
-          entry.title,
-          `${getModeLabel(entry.mode)} · 플레이리스트에 저장됨`,
-          `https://www.youtube.com/watch?v=${encodeURIComponent(entry.videoId)}`,
-          "삭제",
-          async () => {
-            const userId = currentSession?.user?.id;
-            if (!requireLogin(playlistStatus)) return;
-            const { error } = await supabaseClient
-              .from("playlist_tracks")
-              .delete()
-              .eq("id", entry.id)
-              .eq("user_id", userId);
-            if (currentSession?.user?.id !== userId) return;
-            if (error) {
-              setStatus(playlistStatus, `플레이리스트에서 삭제하지 못했습니다: ${error.message}`, true);
-              return;
-            }
-            await loadPlaylist(userId);
+      playlist.forEach((entry, index) => {
+        const item = document.createElement("li");
+        item.className = "entry";
+        const copy = document.createElement("div");
+        copy.className = "entry-copy";
+        const title = document.createElement("p");
+        title.className = "entry-title";
+        title.textContent = entry.title;
+        const meta = document.createElement("p");
+        meta.className = "entry-meta";
+        meta.textContent = `${getModeLabel(entry.mode)} · ${index + 1}번`;
+        copy.append(title, meta);
+
+        const actions = document.createElement("div");
+        actions.className = "entry-actions";
+        const playButton = document.createElement("button");
+        playButton.type = "button";
+        playButton.textContent = "재생";
+        playButton.addEventListener("click", () => startPlaylistPlayback(index));
+        actions.append(playButton);
+
+        const upButton = document.createElement("button");
+        upButton.type = "button";
+        upButton.textContent = "위로";
+        upButton.disabled = index === 0 || playlistOrderSaving;
+        upButton.setAttribute("aria-label", `${entry.title} 순서 위로`);
+        upButton.addEventListener("click", () => void movePlaylistEntry(index, -1));
+        actions.append(upButton);
+
+        const downButton = document.createElement("button");
+        downButton.type = "button";
+        downButton.textContent = "아래로";
+        downButton.disabled = index === playlist.length - 1 || playlistOrderSaving;
+        downButton.setAttribute("aria-label", `${entry.title} 순서 아래로`);
+        downButton.addEventListener("click", () => void movePlaylistEntry(index, 1));
+        actions.append(downButton);
+
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.textContent = "삭제";
+        deleteButton.addEventListener("click", async () => {
+          const userId = currentSession?.user?.id;
+          if (!requireLogin(playlistStatus)) return;
+          const { error } = await supabaseClient
+            .from("playlist_tracks")
+            .delete()
+            .eq("id", entry.id)
+            .eq("user_id", userId);
+          if (currentSession?.user?.id !== userId) return;
+          if (error) {
+            setStatus(playlistStatus, `플레이리스트에서 삭제하지 못했습니다: ${error.message}`, true);
+            return;
           }
-        ));
+          await loadPlaylist(userId);
+        });
+        actions.append(deleteButton);
+        item.append(copy, actions);
+        playlistList.append(item);
       });
+    }
+
+    async function movePlaylistEntry(index, direction) {
+      if (playlistOrderSaving) return;
+      const userId = currentSession?.user?.id;
+      if (!requireLogin(playlistStatus)) return;
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= playlist.length) return;
+
+      const reordered = [...playlist];
+      [reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]];
+      playlist = reordered;
+      playlistOrderSaving = true;
+      renderPlaylist();
+
+      try {
+        const results = await Promise.all(reordered.map((entry, sortOrder) => (
+          supabaseClient
+            .from("playlist_tracks")
+            .update({ sort_order: sortOrder })
+            .eq("id", entry.id)
+            .eq("user_id", userId)
+        )));
+        if (currentSession?.user?.id !== userId) return;
+        const failed = results.find(({ error }) => error);
+        if (failed?.error) {
+          setStatus(playlistStatus, `플레이리스트 순서를 저장하지 못했습니다: ${failed.error.message}`, true);
+          await loadPlaylist(userId);
+          return;
+        }
+        setStatus(playlistStatus, "플레이리스트 순서를 저장했습니다.");
+      } catch (error) {
+        if (currentSession?.user?.id === userId) {
+          setStatus(playlistStatus, `플레이리스트 순서를 저장하지 못했습니다: ${error.message}`, true);
+          await loadPlaylist(userId);
+        }
+      } finally {
+        playlistOrderSaving = false;
+        renderPlaylist();
+      }
     }
 
     async function saveToPlaylist(track, statusElement) {
@@ -1095,7 +1274,8 @@
         user_id: userId,
         video_id: track.video_id || track.videoId,
         mode: track.mode,
-        title: track.title
+        title: track.title,
+        sort_order: playlist.length
       });
       if (currentSession?.user?.id !== userId) return;
       if (error) {
@@ -1268,22 +1448,50 @@
       setStatus(bansStatus, "");
     }
 
+    function toLocalDateKey(value) {
+      const date = value instanceof Date ? value : new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    }
+
     function renderDiary() {
       diaryList.replaceChildren();
-      if (!diary.length) {
+      const query = diarySearch.value.trim().toLocaleLowerCase();
+      const selectedDate = diaryDateFilter.value;
+      const filteredDiary = diary.filter((entry) => {
+        const dateKey = toLocalDateKey(entry.listenedAt);
+        const matchesDate = !selectedDate || dateKey === selectedDate;
+        const matchesQuery = !query
+          || `${entry.title} ${entry.feeling} ${getModeLabel(entry.mode)}`.toLocaleLowerCase().includes(query);
+        return matchesDate && matchesQuery;
+      });
+
+      if (!filteredDiary.length) {
         const empty = document.createElement("li");
         empty.className = "empty-state";
-        empty.textContent = currentSession?.user?.id
-          ? "아직 노래 일기가 없습니다. 곡을 선택하고 그때의 기분을 기록해 보세요."
-          : "노래 일기를 보려면 Google 로그인이 필요합니다.";
+        empty.textContent = !currentSession?.user?.id
+          ? "노래 일기를 보려면 Google 로그인이 필요합니다."
+          : diary.length
+            ? "검색 조건에 맞는 노래 일기가 없습니다."
+            : "아직 노래 일기가 없습니다. 곡을 선택하고 그때의 기분을 기록해 보세요.";
         diaryList.append(empty);
         return;
       }
 
-      diary.forEach((entry) => {
+      let renderedDate = "";
+      filteredDiary.forEach((entry) => {
         const listenedAt = new Date(entry.listenedAt);
+        const dateKey = toLocalDateKey(listenedAt);
+        if (dateKey !== renderedDate) {
+          renderedDate = dateKey;
+          const dayHeading = document.createElement("li");
+          dayHeading.className = "diary-day-heading";
+          dayHeading.textContent = new Intl.DateTimeFormat("ko-KR", {
+            year: "numeric", month: "long", day: "numeric", weekday: "long"
+          }).format(listenedAt);
+          diaryList.append(dayHeading);
+        }
         const formattedDate = new Intl.DateTimeFormat("ko-KR", {
-          year: "numeric", month: "2-digit", day: "2-digit",
           hour: "2-digit", minute: "2-digit", hour12: false
         }).format(listenedAt);
         const item = document.createElement("li");
@@ -1333,6 +1541,94 @@
       });
     }
 
+    function playTrack(track) {
+      currentTrack = track;
+      buttons.forEach((item) => item.setAttribute("aria-pressed", String(item.dataset.mood === track.mode)));
+      const modeLabel = document.createElement("small");
+      modeLabel.textContent = `선택된 모드 · ${track.label}`;
+      nowPlaying.replaceChildren(modeLabel, document.createTextNode(track.title));
+      setStatus(playerActionStatus, "");
+      const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`;
+      if (location.protocol === "file:") {
+        videoFrame.hidden = true;
+        setStatus(playerStatus, "플레이어 재생은 HTTPS 또는 로컬 웹 서버에서 앱을 열어 주세요.", true);
+      } else {
+        videoFrame.hidden = false;
+        pendingVideoId = track.videoId;
+        if (youtubePlayerReady) {
+          youtubePlayer.loadVideoById(track.videoId);
+          pendingVideoId = null;
+        } else {
+          setStatus(playerStatus, "YouTube 플레이어를 준비하고 있습니다...");
+        }
+      }
+      youtubeLink.href = watchUrl;
+      youtubeLink.hidden = false;
+      if (location.protocol !== "file:") {
+        playerStatus.textContent = "영상이 표시되지 않으면 YouTube에서 직접 보세요.";
+      }
+      const userId = currentSession?.user?.id;
+      saveTrackButton.disabled = !userId;
+      banTrackButton.disabled = !userId
+        || bannedTracks.some((banned) => banned.video_id === track.videoId);
+      diaryCurrent.textContent = `기록할 곡: ${track.title} · ${track.label}`;
+      diarySubmit.disabled = !userId;
+    }
+
+    function startPlaylistPlayback(startIndex = 0, shuffle = false) {
+      if (!requireLogin(playlistStatus)) return;
+      if (!playlist.length) {
+        setStatus(playlistStatus, "플레이리스트에 재생할 곡이 없습니다.", true);
+        return;
+      }
+
+      playlistQueue = playlist.map((entry) => entry.id);
+      if (shuffle) {
+        for (let index = playlistQueue.length - 1; index > 0; index -= 1) {
+          const randomIndex = Math.floor(Math.random() * (index + 1));
+          [playlistQueue[index], playlistQueue[randomIndex]] = [playlistQueue[randomIndex], playlistQueue[index]];
+        }
+      }
+      playlistQueueIndex = shuffle ? 0 : startIndex;
+      playlistPlaybackMode = shuffle ? "shuffle" : "sequential";
+      const entry = playlist.find((item) => item.id === playlistQueue[playlistQueueIndex]);
+      if (!entry) {
+        setStatus(playlistStatus, "재생할 곡을 찾을 수 없습니다. 목록을 새로고침해 주세요.", true);
+        return;
+      }
+      playTrack({
+        videoId: entry.videoId,
+        title: entry.title,
+        mode: entry.mode,
+        label: getModeLabel(entry.mode)
+      });
+      setStatus(playlistStatus, shuffle ? "플레이리스트를 무작위 순서로 재생합니다." : "플레이리스트를 순서대로 재생합니다.");
+    }
+
+    function advancePlaylistPlayback() {
+      if (playlistPlaybackMode === "manual") return;
+      while (playlistQueueIndex + 1 < playlistQueue.length) {
+        playlistQueueIndex += 1;
+        const entry = playlist.find((item) => item.id === playlistQueue[playlistQueueIndex]);
+        if (!entry) continue;
+        playTrack({
+          videoId: entry.videoId,
+          title: entry.title,
+          mode: entry.mode,
+          label: getModeLabel(entry.mode)
+        });
+        setStatus(playerStatus, playlistPlaybackMode === "shuffle"
+          ? "다음 곡을 무작위 순서로 재생합니다."
+          : "다음 곡을 재생합니다.");
+        return;
+      }
+
+      playlistPlaybackMode = "manual";
+      playlistQueue = [];
+      playlistQueueIndex = -1;
+      setStatus(playerStatus, "플레이리스트 재생을 마쳤습니다.");
+    }
+
     function selectTrack(button) {
       const mode = button.dataset.mood;
       const modeTrack = tracks[mode];
@@ -1359,41 +1655,18 @@
         return;
       }
 
-      const track = candidates[Math.floor(Math.random() * candidates.length)];
-      currentTrack = track;
-      buttons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
-      const modeLabel = document.createElement("small");
-      modeLabel.textContent = `선택된 모드 · ${track.label}`;
-      nowPlaying.replaceChildren(modeLabel, document.createTextNode(track.title));
-      setStatus(playerActionStatus, "");
-      const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`;
-      const embedParams = new URLSearchParams({ autoplay: "1", rel: "0", playsinline: "1" });
-      if (location.protocol === "http:" || location.protocol === "https:") {
-        embedParams.set("origin", location.origin);
-      }
-
-      if (location.protocol === "file:") {
-        player.removeAttribute("src");
-        videoFrame.hidden = true;
-      } else {
-        videoFrame.hidden = false;
-        player.src = `https://www.youtube.com/embed/${encodeURIComponent(track.videoId)}?${embedParams}`;
-      }
-      youtubeLink.href = watchUrl;
-      youtubeLink.hidden = false;
-      playerStatus.textContent = location.protocol === "file:"
-        ? "file://에서는 영상 임베드가 차단됩니다. Live Server로 열거나 YouTube에서 직접 보세요."
-        : "영상이 표시되지 않으면 YouTube에서 직접 보세요.";
-      saveTrackButton.disabled = !userId;
-      banTrackButton.disabled = !userId
-        || bannedTracks.some((banned) => banned.video_id === track.videoId);
-      diaryCurrent.textContent = `기록할 곡: ${track.title} · ${track.label}`;
-      diarySubmit.disabled = !userId;
+      playlistPlaybackMode = "manual";
+      playlistQueue = [];
+      playlistQueueIndex = -1;
+      playTrack(candidates[Math.floor(Math.random() * candidates.length)]);
     }
 
     buttons.forEach((button) => {
       button.addEventListener("click", () => selectTrack(button));
     });
+
+    playPlaylistButton.addEventListener("click", () => startPlaylistPlayback());
+    shufflePlaylistButton.addEventListener("click", () => startPlaylistPlayback(0, true));
 
     saveTrackButton.addEventListener("click", () => {
       if (currentTrack) saveToPlaylist(currentTrack, playlistStatus);
@@ -1503,6 +1776,14 @@
       } finally {
         diarySubmit.disabled = !currentSession?.user?.id || !currentTrack;
       }
+    });
+
+    diaryDateFilter.addEventListener("input", renderDiary);
+    diarySearch.addEventListener("input", renderDiary);
+    clearDiaryFiltersButton.addEventListener("click", () => {
+      diaryDateFilter.value = "";
+      diarySearch.value = "";
+      renderDiary();
     });
 
     function toLocalDateTimeValue(date) {

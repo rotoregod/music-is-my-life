@@ -135,3 +135,32 @@ create policy "Users can remove own song diary entries"
   using ((select auth.uid()) = user_id);
 
 grant select, insert, delete on public.song_diary to authenticated;
+
+alter table public.playlist_tracks
+  add column if not exists sort_order integer;
+
+with ordered_tracks as (
+  select id, row_number() over (partition by user_id order by created_at, id) - 1 as next_order
+  from public.playlist_tracks
+)
+update public.playlist_tracks as tracks
+set sort_order = ordered_tracks.next_order
+from ordered_tracks
+where tracks.id = ordered_tracks.id
+  and tracks.sort_order is null;
+
+alter table public.playlist_tracks
+  alter column sort_order set default 0,
+  alter column sort_order set not null;
+
+create index if not exists playlist_tracks_user_order_idx
+  on public.playlist_tracks (user_id, sort_order, created_at);
+
+drop policy if exists "Users can reorder own playlist tracks" on public.playlist_tracks;
+create policy "Users can reorder own playlist tracks"
+  on public.playlist_tracks for update
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
+grant update on public.playlist_tracks to authenticated;
