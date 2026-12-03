@@ -43,6 +43,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 16px;
       padding-bottom: 18px;
       border-bottom: 1px solid var(--line);
       color: var(--muted);
@@ -52,6 +53,31 @@
     }
 
     .topline-mark { color: var(--ink); }
+
+    .auth-controls {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 10px;
+      letter-spacing: 0;
+    }
+
+    .auth-status { overflow-wrap: anywhere; }
+
+    .auth-button {
+      min-height: 34px;
+      padding: 0 11px;
+      border: 1px solid var(--ink);
+      border-radius: 3px;
+      color: var(--ink);
+      background: transparent;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .auth-button:hover { background: var(--green); }
+    .auth-button:disabled { cursor: wait; opacity: 0.6; }
 
     .intro {
       display: grid;
@@ -198,6 +224,7 @@
     .library { margin-top: 34px; }
     .tabs {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       border-bottom: 1px solid var(--ink);
     }
@@ -223,6 +250,45 @@
     .tab-panel { padding: 22px 0; }
     .panel-heading { margin: 0 0 5px; font-size: 19px; }
     .panel-description { margin: 0 0 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .library-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .feature-form {
+      display: grid;
+      max-width: 560px;
+      gap: 10px;
+      margin: 0 0 22px;
+    }
+
+    .feature-form label { font-size: 12px; font-weight: 700; }
+    .feature-form input:not([type="checkbox"]), .feature-form select {
+      width: 100%;
+      min-height: 42px;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      color: var(--ink);
+      background: #fff;
+      font: inherit;
+    }
+
+    .feature-form input:focus, .feature-form select:focus { outline: 2px solid var(--green); outline-offset: 1px; }
+    .check-row { display: flex; align-items: center; gap: 9px; font-size: 13px; }
+    .feature-submit, .compact-button {
+      min-height: 38px;
+      justify-self: start;
+      padding: 0 13px;
+      border: 1px solid var(--ink);
+      border-radius: 3px;
+      color: var(--paper);
+      background: var(--ink);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .compact-button { min-height: 32px; color: var(--ink); background: transparent; }
+    .feature-submit:hover, .compact-button:hover { background: var(--green); color: var(--ink); }
+    .feature-submit:disabled, .compact-button:disabled { cursor: wait; opacity: 0.6; }
     .entry-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
     .entry {
       display: flex;
@@ -340,6 +406,8 @@
 
     @media (max-width: 720px) {
       .page { width: min(100% - 32px, 560px); padding-top: 18px; }
+      .topline { align-items: flex-start; flex-direction: column; }
+      .auth-controls { justify-content: flex-start; }
       .intro { grid-template-columns: 1fr; gap: 15px; padding: 46px 0 28px; }
       .intro-note { max-width: 300px; margin: 0; }
       .layout { grid-template-columns: 1fr; }
@@ -359,7 +427,11 @@
   <main class="page">
     <div class="topline">
       <span class="topline-mark">MUSIK / DAILY MODE</span>
-      <span>오늘도 일단 재생</span>
+      <div class="auth-controls">
+        <span class="auth-status" id="auth-status" role="status" aria-live="polite">로그인 상태를 확인하는 중...</span>
+        <button class="auth-button" id="google-login" type="button">Google로 로그인</button>
+        <button class="auth-button" id="google-logout" type="button" hidden>로그아웃</button>
+      </div>
     </div>
 
     <header class="intro">
@@ -398,12 +470,17 @@
           <span>YOUTUBE PLAYER</span>
         </div>
         <button class="save-track" id="save-track" type="button" disabled>현재 곡을 플레이리스트에 담기</button>
+        <button class="save-track" id="ban-track" type="button" disabled>이 곡 밴하기</button>
+        <p class="storage-status" id="player-action-status" role="status" aria-live="polite"></p>
       </div>
     </section>
 
     <section class="library" aria-label="개인 음악 보관함">
       <div class="tabs" role="tablist" aria-label="개인 음악 메뉴">
         <button class="tab" id="playlist-tab" type="button" role="tab" aria-selected="true" aria-controls="playlist-panel">내 플레이리스트</button>
+        <button class="tab" id="community-tab" type="button" role="tab" aria-selected="false" aria-controls="community-panel" tabindex="-1">공개 음악</button>
+        <button class="tab" id="upload-tab" type="button" role="tab" aria-selected="false" aria-controls="upload-panel" tabindex="-1">음악 추가</button>
+        <button class="tab" id="bans-tab" type="button" role="tab" aria-selected="false" aria-controls="bans-panel" tabindex="-1">밴 목록</button>
         <button class="tab" id="diary-tab" type="button" role="tab" aria-selected="false" aria-controls="diary-panel" tabindex="-1">노래 일기</button>
       </div>
 
@@ -412,6 +489,49 @@
         <p class="panel-description">마음에 든 곡을 저장해 두고 언제든 다시 찾아보세요.</p>
         <ul class="entry-list" id="playlist-list"></ul>
         <p class="storage-status" id="playlist-status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="tab-panel" id="community-panel" role="tabpanel" aria-labelledby="community-tab" hidden>
+        <h2 class="panel-heading">공개 음악</h2>
+        <p class="panel-description">다른 사용자가 공개한 곡을 듣고 내 플레이리스트에 추가할 수 있어요.</p>
+        <div class="library-tools">
+          <button class="compact-button" id="refresh-community" type="button">목록 새로고침</button>
+        </div>
+        <ul class="entry-list" id="community-list"></ul>
+        <p class="storage-status" id="community-status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="tab-panel" id="upload-panel" role="tabpanel" aria-labelledby="upload-tab" hidden>
+        <h2 class="panel-heading">YouTube 음악 추가</h2>
+        <p class="panel-description">YouTube 영상 주소를 추가하세요. 공개를 선택하지 않으면 본인에게만 보입니다.</p>
+        <form class="feature-form" id="track-form">
+          <label for="track-mode">음악 모드</label>
+          <select id="track-mode" name="mode" required>
+            <option value="motivation">동기부여</option>
+            <option value="workout">운동</option>
+            <option value="encouragement">격려</option>
+            <option value="wake-up">각성</option>
+          </select>
+          <label for="track-title">곡 제목</label>
+          <input id="track-title" name="title" type="text" maxlength="160" required placeholder="예: 좋아하는 게임 OST">
+          <label for="track-url">YouTube URL</label>
+          <input id="track-url" name="url" type="url" required placeholder="https://www.youtube.com/watch?v=...">
+          <label class="check-row" for="track-public">
+            <input id="track-public" name="isPublic" type="checkbox">
+            다른 사용자에게 공개하기
+          </label>
+          <button class="feature-submit" id="track-submit" type="submit">음악 추가</button>
+        </form>
+        <h3 class="panel-heading">내가 추가한 음악</h3>
+        <ul class="entry-list" id="my-tracks-list"></ul>
+        <p class="storage-status" id="upload-status" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="tab-panel" id="bans-panel" role="tabpanel" aria-labelledby="bans-tab" hidden>
+        <h2 class="panel-heading">밴 목록</h2>
+        <p class="panel-description">밴한 곡은 무작위 재생에서 제외됩니다. 여기서 다시 허용할 수 있어요.</p>
+        <ul class="entry-list" id="banned-list"></ul>
+        <p class="storage-status" id="bans-status" role="status" aria-live="polite"></p>
       </section>
 
       <section class="tab-panel" id="diary-panel" role="tabpanel" aria-labelledby="diary-tab" hidden>
@@ -433,7 +553,129 @@
     <footer><span>MOOD SELECTOR · 2026</span><span>기분에 맞는 소리를 재생하세요.</span></footer>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
+    const SUPABASE_URL = "https://wmitjeiyvxroodocvdwm.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_ZjiB9ZnP0ZRXIZI6h-CNDg_A3FdDnb7";
+    const authStatus = document.querySelector("#auth-status");
+    const googleLoginButton = document.querySelector("#google-login");
+    const googleLogoutButton = document.querySelector("#google-logout");
+    function isValidSupabaseUrl(value) {
+      try {
+        return new URL(value).protocol === "https:";
+      } catch {
+        return false;
+      }
+    }
+
+    const hasSupabaseConfig = isValidSupabaseUrl(SUPABASE_URL)
+      && SUPABASE_ANON_KEY.trim().length > 0;
+    const supabaseClient = hasSupabaseConfig
+      && window.supabase
+      && typeof window.supabase.createClient === "function"
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
+    let currentSession = null;
+
+    function renderAuthState(session) {
+      currentSession = session;
+      const email = session?.user?.email;
+      authStatus.textContent = email ? `${email} 님 로그인됨` : "로그인하지 않았습니다.";
+      googleLoginButton.hidden = Boolean(email);
+      googleLogoutButton.hidden = !email;
+      banTrackButton.disabled = !email || !currentTrack;
+    }
+
+    function handleAuthStateChange(session) {
+      const previousUserId = currentSession?.user?.id;
+      renderAuthState(session);
+      if (previousUserId !== session?.user?.id) {
+        switchPlaylistToAccount(session?.user?.id || null);
+      }
+      communityTracks = [];
+      bannedTracks = [];
+      renderCommunityTracks();
+      renderBannedTracks();
+      void loadCommunityTracks();
+      void loadBannedTracks();
+    }
+
+    async function initializeAuth() {
+      if (!hasSupabaseConfig) {
+        authStatus.textContent = "index.html에 Supabase URL/key를 설정하고, Supabase에서 Google과 앱 주소를 허용해 주세요.";
+        return;
+      }
+      if (!supabaseClient) {
+        authStatus.textContent = "Supabase SDK를 불러오지 못했습니다. 네트워크 연결을 확인해 주세요.";
+        return;
+      }
+
+      try {
+        const { data, error } = await supabaseClient.auth.getSession();
+        if (error) {
+          authStatus.textContent = `로그인 상태를 확인하지 못했습니다: ${error.message}`;
+          return;
+        }
+        handleAuthStateChange(data.session);
+        supabaseClient.auth.onAuthStateChange((_event, session) => {
+          const previousUserId = currentSession?.user?.id;
+          renderAuthState(session);
+          if (previousUserId !== session?.user?.id) {
+            switchPlaylistToAccount(session?.user?.id || null);
+            communityTracks = [];
+            bannedTracks = [];
+            renderCommunityTracks();
+            renderBannedTracks();
+          }
+          setTimeout(() => {
+            void loadCommunityTracks();
+            void loadBannedTracks();
+          }, 0);
+        });
+      } catch (error) {
+        authStatus.textContent = `로그인 상태를 확인하지 못했습니다: ${error.message}`;
+      }
+    }
+
+    googleLoginButton.addEventListener("click", async () => {
+      if (!supabaseClient) {
+        authStatus.textContent = "Supabase URL/key 설정과 Google 로그인 공급자 활성화가 필요합니다.";
+        return;
+      }
+      if (location.protocol !== "http:" && location.protocol !== "https:") {
+        authStatus.textContent = "Google 로그인을 사용하려면 Live Server 또는 HTTPS 주소로 앱을 열어 주세요.";
+        return;
+      }
+
+      googleLoginButton.disabled = true;
+      authStatus.textContent = "Google 로그인 페이지로 이동합니다...";
+      try {
+        const { error } = await supabaseClient.auth.signInWithOAuth({
+          provider: "google",
+          options: { redirectTo: `${location.origin}${location.pathname}` }
+        });
+        if (error) throw error;
+      } catch (error) {
+        authStatus.textContent = `로그인에 실패했습니다: ${error.message}`;
+      } finally {
+        googleLoginButton.disabled = false;
+      }
+    });
+
+    googleLogoutButton.addEventListener("click", async () => {
+      if (!supabaseClient) return;
+      googleLogoutButton.disabled = true;
+      try {
+        const { error } = await supabaseClient.auth.signOut();
+        if (error) throw error;
+        authStatus.textContent = "로그아웃했습니다.";
+      } catch (error) {
+        authStatus.textContent = `로그아웃에 실패했습니다: ${error.message}`;
+      } finally {
+        googleLogoutButton.disabled = false;
+      }
+    });
+
     const tracks = {
       motivation: {
         label: "동기부여",
@@ -503,8 +745,16 @@
     const playerStatus = document.querySelector("#player-status");
     const youtubeLink = document.querySelector("#youtube-link");
     const saveTrackButton = document.querySelector("#save-track");
+    const banTrackButton = document.querySelector("#ban-track");
+    const playerActionStatus = document.querySelector("#player-action-status");
     const playlistList = document.querySelector("#playlist-list");
+    const communityList = document.querySelector("#community-list");
+    const myTracksList = document.querySelector("#my-tracks-list");
+    const bannedList = document.querySelector("#banned-list");
     const diaryList = document.querySelector("#diary-list");
+    const trackForm = document.querySelector("#track-form");
+    const trackSubmit = document.querySelector("#track-submit");
+    const refreshCommunityButton = document.querySelector("#refresh-community");
     const diaryForm = document.querySelector("#diary-form");
     const diaryCurrent = document.querySelector("#diary-current");
     const diaryDateInput = document.querySelector("#diary-listened-at");
@@ -513,10 +763,16 @@
     const tabs = document.querySelectorAll(".tab");
     const panels = document.querySelectorAll(".tab-panel");
     const playlistStatus = document.querySelector("#playlist-status");
+    const communityStatus = document.querySelector("#community-status");
+    const uploadStatus = document.querySelector("#upload-status");
+    const bansStatus = document.querySelector("#bans-status");
     const diaryStatus = document.querySelector("#diary-status");
     const playlistStorageKey = "musik-daily-playlist";
+    let activePlaylistStorageKey = playlistStorageKey;
     const diaryStorageKey = "musik-daily-diary";
     let currentTrack = null;
+    let communityTracks = [];
+    let bannedTracks = [];
 
     function readEntries(key, statusElement) {
       try {
@@ -548,7 +804,66 @@
       }
     }
 
-    function makeEntry(title, meta, href, actionLabel, onRemove) {
+    function switchPlaylistToAccount(userId) {
+      const nextStorageKey = userId ? `${playlistStorageKey}:${userId}` : playlistStorageKey;
+      if (nextStorageKey === activePlaylistStorageKey) return;
+
+      if (userId) {
+        try {
+          if (!localStorage.getItem(nextStorageKey)) {
+            const previousPlaylist = localStorage.getItem(playlistStorageKey);
+            if (previousPlaylist) {
+              const entries = readEntries(playlistStorageKey, playlistStatus);
+              persistEntries(nextStorageKey, entries, playlistStatus);
+            }
+          }
+        } catch (error) {
+          setStatus(playlistStatus, `계정별 플레이리스트를 불러오지 못했습니다: ${error.message}`, true);
+        }
+      }
+
+      activePlaylistStorageKey = nextStorageKey;
+      playlist = readEntries(activePlaylistStorageKey, playlistStatus);
+      renderPlaylist();
+    }
+
+    function setStatus(element, message, isError = false) {
+      element.textContent = message;
+      if (isError) element.dataset.error = "true";
+      else element.removeAttribute("data-error");
+    }
+
+    function requireLogin(statusElement) {
+      if (currentSession?.user?.id) return true;
+      setStatus(statusElement, "이 기능을 사용하려면 Google 로그인이 필요합니다.", true);
+      return false;
+    }
+
+    function getYouTubeVideoId(value) {
+      let url;
+      try {
+        url = new URL(value);
+      } catch {
+        return null;
+      }
+
+      if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+      const host = url.hostname.toLowerCase().replace(/^www\./, "");
+      let videoId = null;
+      if (host === "youtu.be") {
+        videoId = url.pathname.split("/").filter(Boolean)[0];
+      } else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+        if (url.pathname === "/watch") videoId = url.searchParams.get("v");
+        else videoId = url.pathname.match(/^\/(?:embed|shorts)\/([^/]+)/)?.[1] || null;
+      }
+      return videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId) ? videoId : null;
+    }
+
+    function getModeLabel(mode) {
+      return tracks[mode]?.label || mode;
+    }
+
+    function makeEntry(title, meta, href, actionLabel, onAction) {
       const item = document.createElement("li");
       item.className = "entry";
       const copy = document.createElement("div");
@@ -569,12 +884,12 @@
       link.rel = "noopener noreferrer";
       link.textContent = "YouTube에서 듣기";
       actions.append(link);
-      if (onRemove) {
-        const removeButton = document.createElement("button");
-        removeButton.type = "button";
-        removeButton.textContent = actionLabel;
-        removeButton.addEventListener("click", onRemove);
-        actions.append(removeButton);
+      if (onAction) {
+        const actionButton = document.createElement("button");
+        actionButton.type = "button";
+        actionButton.textContent = actionLabel;
+        actionButton.addEventListener("click", onAction);
+        actions.append(actionButton);
       }
       item.append(copy, actions);
       return item;
@@ -598,13 +913,192 @@
           "삭제",
           () => {
             const updated = playlist.filter((item) => item.id !== entry.id);
-            if (persistEntries(playlistStorageKey, updated, playlistStatus)) {
+            if (persistEntries(activePlaylistStorageKey, updated, playlistStatus)) {
               playlist = updated;
               renderPlaylist();
             }
           }
         ));
       });
+    }
+
+    function saveToPlaylist(track, statusElement) {
+      if (playlist.some((entry) => entry.videoId === track.video_id || entry.videoId === track.videoId)) {
+        setStatus(statusElement, "이미 플레이리스트에 담긴 곡입니다.");
+        return;
+      }
+
+      const entry = {
+        id: crypto.randomUUID(),
+        videoId: track.video_id || track.videoId,
+        title: track.title,
+        label: track.label || getModeLabel(track.mode),
+        savedAt: new Date().toISOString()
+      };
+      const updated = [entry, ...playlist];
+      if (persistEntries(activePlaylistStorageKey, updated, statusElement)) {
+        playlist = updated;
+        renderPlaylist();
+        setStatus(statusElement, "플레이리스트에 곡을 담았습니다.");
+      }
+    }
+
+    function renderCommunityTracks() {
+      communityList.replaceChildren();
+      myTracksList.replaceChildren();
+
+      const publicTracks = communityTracks.filter((track) => track.is_public);
+      if (publicTracks.length) {
+        publicTracks.forEach((track) => {
+          communityList.append(makeEntry(
+            track.title,
+            `${getModeLabel(track.mode)} · 공개 업로드`,
+            `https://www.youtube.com/watch?v=${encodeURIComponent(track.video_id)}`,
+            "플레이리스트에 추가",
+            () => saveToPlaylist(track, communityStatus)
+          ));
+        });
+      } else {
+        const empty = document.createElement("li");
+        empty.className = "empty-state";
+        empty.textContent = "아직 공개된 음악이 없습니다.";
+        communityList.append(empty);
+      }
+
+      const ownTracks = communityTracks.filter((track) => track.user_id === currentSession?.user?.id);
+      if (ownTracks.length) {
+        ownTracks.forEach((track) => {
+          myTracksList.append(makeEntry(
+            track.title,
+            `${getModeLabel(track.mode)} · ${track.is_public ? "공개" : "나만 보기"}`,
+            `https://www.youtube.com/watch?v=${encodeURIComponent(track.video_id)}`,
+            "삭제",
+            async () => {
+              if (!requireLogin(uploadStatus)) return;
+              const { error } = await supabaseClient
+                .from("community_tracks")
+                .delete()
+                .eq("id", track.id)
+                .eq("user_id", currentSession.user.id);
+              if (error) {
+                setStatus(uploadStatus, `음악을 삭제하지 못했습니다: ${error.message}`, true);
+                return;
+              }
+              setStatus(uploadStatus, "추가한 음악을 삭제했습니다.");
+              await loadCommunityTracks();
+            }
+          ));
+        });
+      } else {
+        const empty = document.createElement("li");
+        empty.className = "empty-state";
+        empty.textContent = "아직 추가한 음악이 없습니다.";
+        myTracksList.append(empty);
+      }
+    }
+
+    async function loadCommunityTracks() {
+      if (!supabaseClient) {
+        setStatus(communityStatus, "Supabase에 연결할 수 없습니다.", true);
+        setStatus(uploadStatus, "Supabase에 연결할 수 없습니다.", true);
+        return;
+      }
+      const requestingUserId = currentSession?.user?.id || null;
+      const { data, error } = await supabaseClient
+        .from("community_tracks")
+        .select("id,user_id,mode,title,video_id,is_public,created_at")
+        .order("created_at", { ascending: false })
+        .limit(200);
+      if ((currentSession?.user?.id || null) !== requestingUserId) return;
+      if (error) {
+        communityTracks = [];
+        renderCommunityTracks();
+        setStatus(communityStatus, `공개 음악을 불러오지 못했습니다: ${error.message}`, true);
+        setStatus(uploadStatus, `내 음악을 불러오지 못했습니다: ${error.message}`, true);
+        return;
+      }
+
+      communityTracks = data || [];
+      renderCommunityTracks();
+      setStatus(communityStatus, publicTracksDescription());
+      setStatus(uploadStatus, "");
+    }
+
+    function publicTracksDescription() {
+      const count = communityTracks.filter((track) => track.is_public).length;
+      return count ? `${count}곡을 불러왔습니다.` : "";
+    }
+
+    function renderBannedTracks() {
+      bannedList.replaceChildren();
+      if (!currentSession?.user?.id) {
+        const empty = document.createElement("li");
+        empty.className = "empty-state";
+        empty.textContent = "밴 목록을 보려면 Google 로그인이 필요합니다.";
+        bannedList.append(empty);
+        return;
+      }
+      if (!bannedTracks.length) {
+        const empty = document.createElement("li");
+        empty.className = "empty-state";
+        empty.textContent = "밴한 음악이 없습니다.";
+        bannedList.append(empty);
+        return;
+      }
+
+      bannedTracks.forEach((track) => {
+        bannedList.append(makeEntry(
+          track.title,
+          `${getModeLabel(track.mode)} · 무작위 재생에서 제외됨`,
+          `https://www.youtube.com/watch?v=${encodeURIComponent(track.video_id)}`,
+          "밴 해제",
+          async () => {
+            const { error } = await supabaseClient
+              .from("banned_tracks")
+              .delete()
+              .eq("user_id", currentSession.user.id)
+              .eq("video_id", track.video_id);
+            if (error) {
+              setStatus(bansStatus, `밴을 해제하지 못했습니다: ${error.message}`, true);
+              return;
+            }
+            setStatus(bansStatus, "밴을 해제했습니다.");
+            await loadBannedTracks();
+          }
+        ));
+      });
+    }
+
+    async function loadBannedTracks() {
+      if (!supabaseClient) {
+        setStatus(bansStatus, "Supabase에 연결할 수 없습니다.", true);
+        return;
+      }
+      if (!currentSession?.user?.id) {
+        bannedTracks = [];
+        renderBannedTracks();
+        return;
+      }
+      const requestingUserId = currentSession.user.id;
+      const { data, error } = await supabaseClient
+        .from("banned_tracks")
+        .select("video_id,mode,title,created_at")
+        .eq("user_id", currentSession.user.id)
+        .order("created_at", { ascending: false });
+      if (currentSession?.user?.id !== requestingUserId) return;
+      if (error) {
+        bannedTracks = [];
+        renderBannedTracks();
+        banTrackButton.disabled = !currentSession?.user?.id || !currentTrack;
+        setStatus(bansStatus, `밴 목록을 불러오지 못했습니다: ${error.message}`, true);
+        return;
+      }
+      bannedTracks = data || [];
+      renderBannedTracks();
+      banTrackButton.disabled = !currentSession?.user?.id
+        || !currentTrack
+        || bannedTracks.some((track) => track.video_id === currentTrack.videoId);
+      setStatus(bansStatus, "");
     }
 
     function renderDiary() {
@@ -663,13 +1157,39 @@
     }
 
     function selectTrack(button) {
-      const track = tracks[button.dataset.mood];
-      const video = track.videos[Math.floor(Math.random() * track.videos.length)];
-      currentTrack = { videoId: video.id, title: video.title, label: track.label };
+      const mode = button.dataset.mood;
+      const modeTrack = tracks[mode];
+      const userId = currentSession?.user?.id;
+      const candidates = [
+        ...modeTrack.videos.map((video) => ({
+          videoId: video.id,
+          title: video.title,
+          label: modeTrack.label,
+          mode
+        })),
+        ...communityTracks
+          .filter((track) => track.mode === mode && (track.is_public || track.user_id === userId))
+          .map((track) => ({
+            videoId: track.video_id,
+            title: track.title,
+            label: modeTrack.label,
+            mode
+          }))
+      ].filter((track) => !bannedTracks.some((banned) => banned.video_id === track.videoId));
 
+      if (!candidates.length) {
+        setStatus(playerActionStatus, "이 모드에서 재생할 곡이 없거나 모두 밴 목록에 있습니다.", true);
+        return;
+      }
+
+      const track = candidates[Math.floor(Math.random() * candidates.length)];
+      currentTrack = track;
       buttons.forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
-      nowPlaying.innerHTML = `<small>선택된 모드 · ${track.label}</small>${video.title}`;
-      const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`;
+      const modeLabel = document.createElement("small");
+      modeLabel.textContent = `선택된 모드 · ${track.label}`;
+      nowPlaying.replaceChildren(modeLabel, document.createTextNode(track.title));
+      setStatus(playerActionStatus, "");
+      const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(track.videoId)}`;
       const embedParams = new URLSearchParams({ autoplay: "1", rel: "0", playsinline: "1" });
       if (location.protocol === "http:" || location.protocol === "https:") {
         embedParams.set("origin", location.origin);
@@ -680,7 +1200,7 @@
         videoFrame.hidden = true;
       } else {
         videoFrame.hidden = false;
-        player.src = `https://www.youtube.com/embed/${encodeURIComponent(video.id)}?${embedParams}`;
+        player.src = `https://www.youtube.com/embed/${encodeURIComponent(track.videoId)}?${embedParams}`;
       }
       youtubeLink.href = watchUrl;
       youtubeLink.hidden = false;
@@ -688,7 +1208,9 @@
         ? "file://에서는 영상 임베드가 차단됩니다. Live Server로 열거나 YouTube에서 직접 보세요."
         : "영상이 표시되지 않으면 YouTube에서 직접 보세요.";
       saveTrackButton.disabled = false;
-      diaryCurrent.textContent = `기록할 곡: ${video.title} · ${track.label}`;
+      banTrackButton.disabled = !userId
+        || bannedTracks.some((banned) => banned.video_id === track.videoId);
+      diaryCurrent.textContent = `기록할 곡: ${track.title} · ${track.label}`;
       diarySubmit.disabled = false;
     }
 
@@ -697,18 +1219,75 @@
     });
 
     saveTrackButton.addEventListener("click", () => {
-      if (!currentTrack) return;
-      if (playlist.some((entry) => entry.videoId === currentTrack.videoId)) {
-        playlistStatus.textContent = "이미 플레이리스트에 담긴 곡입니다.";
+      if (currentTrack) saveToPlaylist(currentTrack, playlistStatus);
+    });
+
+    banTrackButton.addEventListener("click", async () => {
+      if (!currentTrack || !requireLogin(playerActionStatus)) return;
+      if (bannedTracks.some((track) => track.video_id === currentTrack.videoId)) {
+        setStatus(playerActionStatus, "이미 밴한 곡입니다.");
         return;
       }
-      const entry = { ...currentTrack, id: crypto.randomUUID(), savedAt: new Date().toISOString() };
-      const updated = [entry, ...playlist];
-      if (persistEntries(playlistStorageKey, updated, playlistStatus)) {
-        playlist = updated;
-        renderPlaylist();
-        playlistStatus.textContent = "플레이리스트에 곡을 담았습니다.";
+
+      banTrackButton.disabled = true;
+      const { error } = await supabaseClient.from("banned_tracks").insert({
+        user_id: currentSession.user.id,
+        video_id: currentTrack.videoId,
+        mode: currentTrack.mode,
+        title: currentTrack.title
+      });
+      if (error) {
+        setStatus(playerActionStatus, `곡을 밴하지 못했습니다: ${error.message}`, true);
+        banTrackButton.disabled = false;
+        return;
       }
+      setStatus(playerActionStatus, "이 곡을 밴했습니다. 무작위 재생에서 제외됩니다.");
+      await loadBannedTracks();
+    });
+
+    trackForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!requireLogin(uploadStatus)) return;
+
+      const formData = new FormData(trackForm);
+      const title = String(formData.get("title") || "").trim();
+      const mode = String(formData.get("mode") || "");
+      const videoId = getYouTubeVideoId(String(formData.get("url") || "").trim());
+      const isPublic = formData.get("isPublic") === "on";
+      if (!videoId) {
+        setStatus(uploadStatus, "올바른 YouTube 영상 URL을 입력해 주세요.", true);
+        return;
+      }
+      if (!tracks[mode] || !title) {
+        setStatus(uploadStatus, "모드와 곡 제목을 확인해 주세요.", true);
+        return;
+      }
+
+      trackSubmit.disabled = true;
+      try {
+        const { error } = await supabaseClient.from("community_tracks").insert({
+          user_id: currentSession.user.id,
+          mode,
+          title,
+          video_id: videoId,
+          is_public: isPublic
+        });
+        if (error) throw error;
+
+        trackForm.reset();
+        await loadCommunityTracks();
+        setStatus(uploadStatus, isPublic
+          ? "음악을 추가하고 공개했습니다."
+          : "음악을 추가했습니다. 나만 볼 수 있습니다.");
+      } catch (error) {
+        setStatus(uploadStatus, `음악을 추가하지 못했습니다: ${error.message}`, true);
+      } finally {
+        trackSubmit.disabled = false;
+      }
+    });
+
+    refreshCommunityButton.addEventListener("click", () => {
+      void loadCommunityTracks();
     });
 
     diaryForm.addEventListener("submit", (event) => {
@@ -766,6 +1345,7 @@
     diaryDateInput.value = toLocalDateTimeValue(new Date());
     renderPlaylist();
     renderDiary();
+    initializeAuth();
   </script>
 </body>
 </html>
