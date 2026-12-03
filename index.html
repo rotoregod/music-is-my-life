@@ -319,6 +319,23 @@
     .entry-actions a:hover, .entry-actions button:hover { border-color: var(--ink); }
     .entry-actions button:disabled { cursor: not-allowed; opacity: 0.45; }
     .empty-state { margin: 0; padding: 18px 0; color: var(--muted); font-size: 13px; }
+    .playlist-entry { touch-action: pan-y; }
+    .playlist-drag-handle {
+      min-height: 34px;
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      color: var(--ink);
+      background: transparent;
+      font: inherit;
+      font-size: 12px;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+    }
+    .playlist-drag-handle:active { cursor: grabbing; }
+    .playlist-entry.is-dragging { opacity: 0.45; }
+    .playlist-entry.is-drop-target { border-color: var(--ink); }
     .playlist-tools, .diary-filters {
       display: flex;
       align-items: center;
@@ -523,7 +540,7 @@
 
       <section class="tab-panel" id="playlist-panel" role="tabpanel" aria-labelledby="playlist-tab">
         <h2 class="panel-heading">내 플레이리스트</h2>
-        <p class="panel-description">곡을 바로 재생하고, 순서를 바꾸거나 전체 재생 방식을 선택하세요.</p>
+        <p class="panel-description">곡을 바로 재생하고, 이동 손잡이를 드래그해 순서를 바꾸거나 전체 재생 방식을 선택하세요.</p>
         <div class="playlist-tools" aria-label="플레이리스트 재생 방식">
           <button id="play-playlist" type="button">순서대로 재생</button>
           <button id="shuffle-playlist" type="button">무작위 순서로 재생</button>
@@ -825,6 +842,7 @@
     let communityTracks = [];
     let bannedTracks = [];
     let playlistOrderSaving = false;
+    let playlistDragState = null;
     let youtubePlayer = null;
     let youtubePlayerReady = false;
     let pendingVideoId = null;
@@ -1163,7 +1181,8 @@
 
       playlist.forEach((entry, index) => {
         const item = document.createElement("li");
-        item.className = "entry";
+        item.className = "entry playlist-entry";
+        item.dataset.trackId = entry.id;
         const copy = document.createElement("div");
         copy.className = "entry-copy";
         const title = document.createElement("p");
@@ -1182,21 +1201,15 @@
         playButton.addEventListener("click", () => startPlaylistPlayback(index));
         actions.append(playButton);
 
-        const upButton = document.createElement("button");
-        upButton.type = "button";
-        upButton.textContent = "위로";
-        upButton.disabled = index === 0 || playlistOrderSaving;
-        upButton.setAttribute("aria-label", `${entry.title} 순서 위로`);
-        upButton.addEventListener("click", () => void movePlaylistEntry(index, -1));
-        actions.append(upButton);
-
-        const downButton = document.createElement("button");
-        downButton.type = "button";
-        downButton.textContent = "아래로";
-        downButton.disabled = index === playlist.length - 1 || playlistOrderSaving;
-        downButton.setAttribute("aria-label", `${entry.title} 순서 아래로`);
-        downButton.addEventListener("click", () => void movePlaylistEntry(index, 1));
-        actions.append(downButton);
+        const dragHandle = document.createElement("button");
+        dragHandle.type = "button";
+        dragHandle.className = "playlist-drag-handle";
+        dragHandle.textContent = "이동";
+        dragHandle.disabled = playlistOrderSaving;
+        dragHandle.title = "드래그하거나 화살표 키로 순서 변경";
+        dragHandle.setAttribute("aria-label", `${entry.title} 순서 변경. 화살표 위아래 키를 사용하세요.`);
+        dragHandle.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown");
+        actions.append(dragHandle);
 
         const deleteButton = document.createElement("button");
         deleteButton.type = "button";
@@ -1222,15 +1235,84 @@
       });
     }
 
+    function getPlaylistRows() {
+      return [...playlistList.children].filter((item) => item.classList.contains("playlist-entry"));
+    }
+
+    playlistList.addEventListener("pointerdown", (event) => {
+      const handle = event.target.closest(".playlist-drag-handle");
+      if (!handle || handle.disabled || !event.isPrimary || event.button !== 0) return;
+      const item = handle.closest(".playlist-entry");
+      if (!item) return;
+      event.preventDefault();
+      playlistDragState = {
+        pointerId: event.pointerId,
+        item,
+        startY: event.clientY,
+        active: false
+      };
+    });
+
+    playlistList.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      const handle = event.target.closest(".playlist-drag-handle");
+      if (!handle || handle.disabled) return;
+      event.preventDefault();
+      const item = handle.closest(".playlist-entry");
+      const index = playlist.findIndex((entry) => entry.id === item?.dataset.trackId);
+      if (index !== -1) void movePlaylistEntry(index, event.key === "ArrowUp" ? -1 : 1);
+    });
+
+    document.addEventListener("pointermove", (event) => {
+      const drag = playlistDragState;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      if (!drag.active && Math.abs(event.clientY - drag.startY) < 4) return;
+      event.preventDefault();
+      drag.active = true;
+      drag.item.classList.add("is-dragging");
+
+      const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".playlist-entry");
+      if (!target || target === drag.item || target.parentElement !== playlistList) return;
+      playlistList.querySelectorAll(".is-drop-target").forEach((row) => row.classList.remove("is-drop-target"));
+      target.classList.add("is-drop-target");
+      const bounds = target.getBoundingClientRect();
+      const insertAfter = event.clientY > bounds.top + bounds.height / 2;
+      playlistList.insertBefore(drag.item, insertAfter ? target.nextSibling : target);
+    }, { passive: false });
+
+    async function finishPlaylistDrag(event) {
+      const drag = playlistDragState;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      playlistDragState = null;
+      drag.item.classList.remove("is-dragging");
+      playlistList.querySelectorAll(".is-drop-target").forEach((row) => row.classList.remove("is-drop-target"));
+      if (!drag.active) return;
+
+      const reordered = getPlaylistRows()
+        .map((row) => playlist.find((entry) => entry.id === row.dataset.trackId))
+        .filter(Boolean);
+      if (reordered.length === playlist.length && reordered.some((entry, index) => entry.id !== playlist[index].id)) {
+        await savePlaylistOrder(reordered);
+      }
+    }
+
+    document.addEventListener("pointerup", (event) => void finishPlaylistDrag(event));
+    document.addEventListener("pointercancel", (event) => void finishPlaylistDrag(event));
+
     async function movePlaylistEntry(index, direction) {
       if (playlistOrderSaving) return;
-      const userId = currentSession?.user?.id;
-      if (!requireLogin(playlistStatus)) return;
       const targetIndex = index + direction;
       if (targetIndex < 0 || targetIndex >= playlist.length) return;
 
       const reordered = [...playlist];
       [reordered[index], reordered[targetIndex]] = [reordered[targetIndex], reordered[index]];
+      await savePlaylistOrder(reordered);
+    }
+
+    async function savePlaylistOrder(reordered) {
+      if (playlistOrderSaving) return;
+      const userId = currentSession?.user?.id;
+      if (!requireLogin(playlistStatus)) return;
       playlist = reordered;
       playlistOrderSaving = true;
       renderPlaylist();
